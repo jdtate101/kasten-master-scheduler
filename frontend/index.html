@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kasten // Master Scheduler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<script>document.documentElement.dataset.theme = localStorage.getItem('ks-theme') || 'dark';</script>
+</head>
+<body>
+<header>
+  <div class="logo"><img class="logo-img" src="/static/veeam-logo.jpg" alt="Veeam"><b>KASTEN</b><span>// MASTER SCHEDULER</span></div>
+  <nav id="nav">
+    <button data-view="schedule" class="active">Schedule</button>
+    <button data-view="library">Preset Library</button>
+    <button data-view="clusters">Clusters</button>
+    <button data-view="audit">Audit</button>
+    <button data-view="settings">Settings</button>
+  </nav>
+  <div class="hdr-right">
+    <span class="pill demo hidden" id="demo-pill">DEMO MODE</span>
+    <span class="pill" id="refresh-pill"><span class="dot"></span><span id="refresh-txt">—</span></span>
+    <button class="btn btn-icon" id="btn-refresh" title="Refresh all clusters">⟳</button>
+    <button class="btn btn-icon" id="btn-theme" title="Toggle dark / light">◐</button>
+    <button class="btn btn-icon hidden" id="btn-logout" title="Log out">⏻</button>
+  </div>
+</header>
+
+<main>
+  <!-- ═══ SCHEDULE ═══ -->
+  <section class="view active" id="view-schedule">
+    <div class="stats" id="stats"></div>
+    <div class="toolbar">
+      <div id="cluster-chips" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+      <div class="sep"></div>
+      <label class="chk" title="Policies not attached to a preset, including @onDemand policies triggered by CI/CD. Policies that use a preset are shown through the preset."><input type="checkbox" id="opt-policies" checked> Standalone policies</label>
+      <label class="chk"><input type="checkbox" id="opt-actual" checked> Actual runs (24h)</label>
+      <div class="sep"></div>
+      <span class="muted mono" style="font-size:11px">OVERLAP</span>
+      <select id="opt-scope">
+        <option value="same_cluster">Same cluster</option>
+        <option value="shared_target">Same cluster + shared target</option>
+        <option value="all">All clusters</option>
+      </select>
+      <span class="muted mono" style="font-size:11px">TZ</span>
+      <select id="opt-tz"></select>
+      <div class="spacer"></div>
+      <label class="chk" title="Drag window bars to move them, drag the right edge to resize"><input type="checkbox" id="opt-edit"> Reschedule mode</label>
+      <button class="btn" id="btn-pdf">⇩ Export PDF</button>
+      <button class="btn" id="btn-ext" title="Add a backup job that Kasten doesn't run — VMware, OVE, agents, NAS…">+ External job</button>
+      <button class="btn btn-primary" id="btn-new">+ New Preset</button>
+    </div>
+    <div class="panel">
+      <div id="gantt-wrap"><svg id="gantt"></svg></div>
+      <div class="legend">
+        <span><i style="background:var(--blue)"></i>Backup window</span>
+        <span><i style="background:rgba(26,159,255,.25);border:1px dashed var(--blue)"></i>Scheduled run (no window, est. duration)</span>
+        <span><i style="background:radial-gradient(var(--text2) 30%,transparent 35%) 0 0/4px 4px;border:1px dotted var(--blue)"></i>On-demand policy: observed runs, last 7 days</span>
+        <span><i style="background:repeating-linear-gradient(45deg,var(--red) 0 3px,transparent 3px 6px)"></i>Overlap</span>
+        <span><i style="height:4px;background:var(--text)"></i>Actual run (last 24h)</span>
+        <span><i style="height:4px;background:var(--red)"></i>Failed run</span>
+        <span><i style="width:2px;background:var(--accent)"></i>Now</span>
+        <span>⇶ staggered · ★ library master · ⚠ window ≥ warn threshold · ◆ external job</span>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:14px">
+      <div class="panel-hdr"><span class="panel-title">Endpoint load</span>
+        <span class="muted" style="font-size:12px">How many schedules write to each backup target at once — Kasten presets and external jobs combined</span>
+        <span class="spacer"></span><span class="muted mono" id="ep-count"></span></div>
+      <div id="ep-wrap" style="overflow-x:auto"><svg id="ep-svg"></svg></div>
+    </div>
+    <div class="two-col">
+      <div class="panel"><div class="panel-hdr"><span class="panel-title">Overlaps</span><span class="spacer"></span><span class="muted mono" id="ov-count"></span></div>
+        <div style="max-height:360px;overflow:auto"><table class="tbl" id="tbl-overlaps"></table></div></div>
+      <div class="panel"><div class="panel-hdr"><span class="panel-title">Window utilisation</span></div>
+        <div style="max-height:360px;overflow:auto"><table class="tbl" id="tbl-fit"></table></div></div>
+    </div>
+  </section>
+
+  <!-- ═══ LIBRARY ═══ -->
+  <section class="view" id="view-library">
+    <div class="toolbar">
+      <div class="info-box" style="margin:0;flex:1">Master presets are stored in this app and deployed to any cluster. Profile names are mapped per cluster. Drift = the live preset no longer matches its master.</div>
+      <button class="btn" id="btn-import">⇧ Import from cluster</button>
+      <button class="btn btn-primary" id="btn-new2">+ New Master</button>
+    </div>
+    <div class="lib-grid" id="lib-grid"></div>
+  </section>
+
+  <!-- ═══ CLUSTERS ═══ -->
+  <section class="view" id="view-clusters">
+    <div class="toolbar"><span class="panel-title">Managed clusters</span><div class="spacer"></div>
+      <button class="btn" id="btn-rbac">⌘ Token / RBAC commands</button>
+      <button class="btn btn-primary" id="btn-add-cluster">+ Add Cluster</button></div>
+    <div class="panel"><table class="tbl" id="tbl-clusters"></table></div>
+  </section>
+
+  <!-- ═══ AUDIT ═══ -->
+  <section class="view" id="view-audit">
+    <div class="panel"><div class="panel-hdr"><span class="panel-title">Change log</span></div>
+      <div style="max-height:75vh;overflow:auto"><table class="tbl" id="tbl-audit"></table></div></div>
+  </section>
+
+  <!-- ═══ SETTINGS ═══ -->
+  <section class="view" id="view-settings">
+    <div class="panel" style="max-width:820px"><div class="panel-hdr"><span class="panel-title">Settings</span></div>
+      <div class="panel-body" id="settings-form"></div></div>
+  </section>
+</main>
+
+<div id="pending" class="hidden">
+  <span class="cnt" id="pending-cnt"></span>
+  <span class="muted" id="pending-list" style="font-size:12px;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+  <button class="btn btn-sm" id="btn-discard">Discard</button>
+  <button class="btn btn-sm btn-primary" id="btn-apply">Review &amp; Apply</button>
+</div>
+<div id="modal-root"></div>
+<div class="tooltip hidden" id="tip"></div>
+<div id="toasts"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

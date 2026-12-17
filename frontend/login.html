@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kasten // Master Scheduler — Login</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<script>document.documentElement.dataset.theme = localStorage.getItem('ks-theme') || 'dark';</script>
+</head>
+<body>
+<div class="login-wrap">
+  <form class="panel login-box" id="f">
+    <div class="logo"><img class="logo-img" src="/static/veeam-logo.jpg" alt="Veeam"><b>KASTEN</b><span>// MASTER SCHEDULER</span></div>
+    <div class="field"><label class="lbl">Username</label><input type="text" id="u" value="admin" autocomplete="username"></div>
+    <div class="field"><label class="lbl">Password</label><input type="password" id="p" autocomplete="current-password" autofocus></div>
+    <div class="err-box hidden" id="e"></div>
+    <button class="btn btn-primary" style="width:100%;justify-content:center">Sign in</button>
+  </form>
+</div>
+<script>
+document.getElementById('f').onsubmit = async ev => {
+  ev.preventDefault();
+  const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({username: u.value, password: p.value})});
+  if (r.ok) location.href = '/';
+  else { e.textContent = 'Invalid credentials'; e.classList.remove('hidden'); }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,164 @@
+# Kasten Master Scheduler — OpenShift deployment (openshift2)
+# Secret "kasten-scheduler-secrets" is created separately (see README) so
+# no credentials live in this file.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kasten-scheduler
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kasten-scheduler
+  namespace: kasten-scheduler
+---
+# Same permissions the remote clusters grant (deploy/remote-cluster/scheduler-rbac.yaml)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kasten-scheduler
+rules:
+  - apiGroups: ["config.kio.kasten.io"]
+    resources: ["policypresets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["config.kio.kasten.io"]
+    resources: ["policies", "profiles"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["actions.kio.kasten.io"]
+    resources: ["runactions", "backupactions", "exportactions"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kasten-scheduler
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kasten-scheduler
+subjects:
+  - kind: ServiceAccount
+    name: kasten-scheduler
+    namespace: kasten-scheduler
+---
+# Lets the app read the K10 chart version off catalog-svc (cosmetic)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kasten-scheduler-version
+  namespace: kasten-io
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["catalog-svc"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kasten-scheduler-version
+  namespace: kasten-io
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kasten-scheduler-version
+subjects:
+  - kind: ServiceAccount
+    name: kasten-scheduler
+    namespace: kasten-scheduler
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kasten-scheduler-data
+  namespace: kasten-scheduler
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: rook-ceph-block
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kasten-scheduler
+  namespace: kasten-scheduler
+  labels: {app: kasten-scheduler}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # RWO PVC + SQLite: never two pods at once
+  selector:
+    matchLabels: {app: kasten-scheduler}
+  template:
+    metadata:
+      labels: {app: kasten-scheduler}
+    spec:
+      serviceAccountName: kasten-scheduler
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: harbor.apps.openshift2.lab.home/kasten-scheduler/kasten-scheduler:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+          env:
+            - name: LOCAL_CLUSTER_NAME      # auto-registers this cluster via its own SA
+              value: openshift2
+            - name: LOCAL_KASTEN_NS
+              value: kasten-io
+            - name: ADMIN_USER
+              value: admin
+            - name: DEMO_MODE
+              value: "false"
+          envFrom:
+            - secretRef:
+                name: kasten-scheduler-secrets   # ADMIN_PASSWORD, APP_SECRET
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: kasten-scheduler-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kasten-scheduler
+  namespace: kasten-scheduler
+spec:
+  selector: {app: kasten-scheduler}
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: kasten-scheduler
+  namespace: kasten-scheduler
+spec:
+  host: kasten-scheduler.apps.openshift2.lab.home
+  to: {kind: Service, name: kasten-scheduler}
+  port: {targetPort: 8080}
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
