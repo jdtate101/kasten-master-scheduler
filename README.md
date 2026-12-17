@@ -55,12 +55,12 @@ oc -n kasten-scheduler rollout status deployment/kasten-scheduler
 ```
 
 Open `https://kasten-scheduler.apps.openshift2.lab.home` and log in as `admin`.
-openshift2 appears automatically (in-cluster service account).
+primary cluster appears automatically (in-cluster service account).
 
 > Keep `APP_SECRET` stable: it encrypts the stored cluster tokens. If it changes, re-enter the tokens.
 > Create the Harbor project `kasten-scheduler` first, or change the image path.
 
-## Add RKE2 / K3s
+## Add secondary clusters
 
 On each remote cluster:
 
