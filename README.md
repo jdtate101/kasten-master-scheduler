@@ -2,6 +2,7 @@
 
 One place to see, plan and deploy Kasten K10 **PolicyPresets** across clusters.
 FastAPI + SQLite backend, vanilla JS frontend in the kasten-flr-ui layout with Veeam branding (Veeam green, dark/light).
+<img width="1600" height="1779" alt="preview" src="https://github.com/user-attachments/assets/239ecf6d-bedb-44db-80ff-d8ef205d0a53" />
 
 ## What it does
 
