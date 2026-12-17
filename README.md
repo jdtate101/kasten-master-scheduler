@@ -35,7 +35,7 @@ FastAPI + SQLite backend, vanilla JS frontend in the kasten-flr-ui layout with V
 - **Timezone display:** UTC, browser-local or any fixed offset. Data stays in UTC.
 - `DEMO_MODE=true` fakes three clusters, so you can try the UI without touching Kasten.
 
-## Build & deploy (openshift2)
+## Build & deploy
 
 ```bash
 cd kasten-scheduler
